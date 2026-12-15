@@ -35,9 +35,10 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
-async function api(path, { method = "GET", body } = {}) {
+async function api(path, { method = "GET", body, keepalive = false } = {}) {
   const r = await fetch(path, {
     method,
+    keepalive,
     credentials: "same-origin",
     headers: body ? { "Content-Type": "application/json" } : {},
     body: body ? JSON.stringify(body) : undefined,
@@ -49,30 +50,68 @@ async function api(path, { method = "GET", body } = {}) {
 
 // ---------- preferences ----------
 // Guests keep prefs in localStorage; signed-in users keep them on their account.
-function blankPrefs() { return { favorites: new Set(), favNames: {}, sportOrder: null, area: "" }; }
+function blankPrefs() { return { favorites: new Set(), favNames: {}, sportOrder: null, area: "", services: new Set(), theme: "" }; }
 function prefsFromJSON(p) {
-  return { favorites: new Set(p?.favorites || []), favNames: p?.favNames || {}, sportOrder: p?.sportOrder || null, area: p?.area || "" };
+  return { favorites: new Set(p?.favorites || []), favNames: p?.favNames || {}, sportOrder: p?.sportOrder || null, area: p?.area || "",
+    services: new Set(p?.services || []), theme: p?.theme || "" };
 }
 function prefsToJSON(p) {
-  return { favorites: [...p.favorites], favNames: p.favNames, sportOrder: p.sportOrder, area: p.area };
+  return { favorites: [...p.favorites], favNames: p.favNames, sportOrder: p.sportOrder, area: p.area,
+    services: [...p.services], theme: p.theme };
 }
 function loadGuestPrefs() {
   try {
     const raw = localStorage.getItem("gt:prefs");
-    if (raw) return prefsFromJSON(JSON.parse(raw));
+    const theme = localStorage.getItem("gt:theme") || "";
+    if (raw) return prefsFromJSON({ ...JSON.parse(raw), theme });
     const legacy = JSON.parse(localStorage.getItem("gt:favorites") || "[]"); // v1 format
-    return prefsFromJSON({ favorites: legacy });
+    return prefsFromJSON({ favorites: legacy, theme });
   } catch { return blankPrefs(); }
 }
 let saveTimer;
+let unsaved = false;
+let saveChain = Promise.resolve();
 function savePrefs() {
   if (!state.user) {
-    try { localStorage.setItem("gt:prefs", JSON.stringify(prefsToJSON(state.prefs))); } catch {}
+    try { localStorage.setItem("gt:prefs", JSON.stringify(prefsToJSON(state.prefs))); hideSaveError(); }
+    catch { showSaveError("This browser is blocking storage."); }
     return;
   }
+  unsaved = true;
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => api("/api/me", { method: "PUT", body: { prefs: prefsToJSON(state.prefs) } }).catch(() => {}), 300);
+  saveTimer = setTimeout(flushSaves, 300);
 }
+// One save at a time, so an older save can't land after a newer one.
+function flushSaves() {
+  clearTimeout(saveTimer);
+  return (saveChain = saveChain.then(() => sendSave()));
+}
+async function sendSave(keepalive = false) {
+  if (!unsaved || !state.user) return;
+  unsaved = false;
+  try {
+    await api("/api/me", { method: "PUT", keepalive, body: { name: state.user.name, prefs: prefsToJSON(state.prefs) } });
+    if (!unsaved) hideSaveError();
+  } catch (ex) {
+    unsaved = true;
+    showSaveError(ex instanceof TypeError ? "Check your connection." : ex.message);
+  }
+}
+// Leaving the page: send now; keepalive lets the request outlive the tab.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") { clearTimeout(saveTimer); sendSave(true); }
+});
+
+function showSaveError(why) {
+  const el = $("#saveError");
+  $("#saveErrorText").textContent = `Couldn't save your changes. ${why}`;
+  // Everything outside an open modal dialog is covered and unclickable, so show it inside.
+  (document.querySelector("dialog[open]") || document.body).append(el);
+  el.hidden = false;
+}
+function hideSaveError() { $("#saveError").hidden = true; }
+document.addEventListener("close", () => document.body.append($("#saveError")), true);
+$("#saveRetry").onclick = () => (state.user ? flushSaves() : savePrefs());
 
 const teamKey = (league, id) => `${league}:${id}`;
 const playerKey = (sport, id) => `${sport}:p${id}`;
@@ -174,6 +213,13 @@ function watchOptions(ev) {
   if (oom && groups.length && groups.every((g) => g.local)) {
     groups.push({ network: "Outside the local area", where: "Out-of-market", options: [{ key: oom, ...SERVICES[oom] }] });
   }
+  const mine = ownedServices([...state.prefs.services]);
+  const have = groups.flatMap((g) => g.options.filter((o) => mine.has(o.key)).map((o) => ({
+    name: o.key === "antenna" ? "antenna" : o.name,
+    limit: g.where === "Out-of-market" ? "outside the teams' local areas"
+      : g.local ? `in the ${g.where.replace("Local · ", "")}`
+      : isKnownNetwork(g.network) ? "" : "check your channel lineup",
+  })));
   const priced = groups.flatMap((g) => g.options).filter((o) => o.price != null);
   const cheapest = [...priced].sort((a, b) => a.price - b.price)[0];
   const shown = new Set();
@@ -182,11 +228,11 @@ function watchOptions(ev) {
     g.options = g.options.filter((o) => !shown.has(o.key));
     g.options.forEach((o) => shown.add(o.key));
   }
-  return { groups, cheapest };
+  return { groups, cheapest, mine, have: have.find((h) => !h.limit) || have[0] };
 }
 
 function watchBox(ev) {
-  const { groups, cheapest } = watchOptions(ev);
+  const { groups, cheapest, mine, have } = watchOptions(ev);
   if (!groups.length) {
     return `<div class="watch-box"><div class="box-title">Where To Watch</div>
       <div class="watch-empty">Broadcast not announced yet. Check back closer to game time.</div></div>`;
@@ -195,6 +241,7 @@ function watchBox(ev) {
   return `
     <div class="watch-box">
       <div class="box-title"><span>Where To Watch</span><span class="cheapest">${cheapestTxt}</span></div>
+      ${have && ev.state !== "post" ? `<div class="watch-have">${have.limit ? "May be on your" : "✓ You can watch on"} ${esc(have.name)}${have.limit ? ` <span class="muted">(${esc(have.limit)})</span>` : ""}</div>` : ""}
       ${ev.netsGuess ? `<div class="guess-note">Usual broadcaster — confirm closer to the event</div>` : ""}
       ${groups.map((g) => `
         <div class="net">
@@ -203,7 +250,7 @@ function watchBox(ev) {
             <a class="opt" href="${esc(o.url)}" target="_blank" rel="noopener">
               <span class="opt-name">${esc(o.name)}</span>
               <span class="opt-price ${o.kind === "free" ? "free" : ""}">${esc(priceLabel(o))}</span>
-              <span class="opt-sub"><span class="kind ${o.kind}">${KIND_LABEL[o.kind]}</span>${esc(o.note || "")}</span>
+              <span class="opt-sub"><span class="kind ${o.kind}">${KIND_LABEL[o.kind]}</span>${mine.has(o.key) ? `<span class="kind mine">✓ Yours</span>` : ""}${esc(o.note || "")}</span>
             </a>`).join("")}
           ${g.repeats.length ? `<div class="opt-sub">Also on ${esc(g.repeats.join(", "))} (above)</div>` : ""}
         </div>`).join("")}
@@ -526,6 +573,7 @@ function renderChips() {
   $("#orderHint").innerHTML = state.prefs.sportOrder
     ? `Showing sports in <b>your order</b>.`
     : `Sports ordered by what's popular in <b>${REGION_LABEL[region]}</b>${guessed ? " (from your time zone)" : ""} · <a href="#" data-open-order>change</a>`;
+  if (!state.prefs.services.size) $("#orderHint").innerHTML += ` · <a href="#" data-open-services>Pick your streaming services</a> to see what you can already watch.`;
 }
 
 function renderCalendar() {
@@ -583,6 +631,11 @@ async function jumpToCard(id) {
 }
 
 // ---------- theme ----------
+function setTheme(theme) {
+  if (theme === "light") document.documentElement.dataset.theme = "light"; else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem("gt:theme", theme); } catch {}
+  applyThemeButton();
+}
 function applyThemeButton() {
   const light = document.documentElement.dataset.theme === "light";
   const b = $("#themeToggle");
@@ -591,10 +644,9 @@ function applyThemeButton() {
   document.querySelector('meta[name="theme-color"]').content = light ? "#f3f4f6" : "#121315";
 }
 $("#themeToggle").onclick = () => {
-  const light = document.documentElement.dataset.theme !== "light";
-  if (light) document.documentElement.dataset.theme = "light"; else delete document.documentElement.dataset.theme;
-  try { localStorage.setItem("gt:theme", light ? "light" : "dark"); } catch {}
-  applyThemeButton();
+  state.prefs.theme = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+  setTheme(state.prefs.theme);
+  savePrefs();
 };
 applyThemeButton();
 
@@ -622,8 +674,8 @@ async function renderTeamPicker() {
 let authMode = "login";
 let resetToken = null;
 const AUTH_COPY = {
-  login:  { submit: "Sign in",          blurb: "Sign in to sync your teams and sport order on every device." },
-  signup: { submit: "Create account",   blurb: "Create an account to keep your pinned teams and sport order on every device." },
+  login:  { submit: "Sign in",          blurb: "Sign in to sync your teams, services and settings on every device." },
+  signup: { submit: "Create account",   blurb: "Create an account to keep your teams, services and settings on every device." },
   forgot: { submit: "Send reset link",  blurb: "Enter your account email and we'll send you a link to choose a new password." },
   reset:  { submit: "Save new password", blurb: "Choose a new password. You'll be signed out on your other devices." },
 };
@@ -695,8 +747,12 @@ $("#authForm").addEventListener("submit", async (e) => {
 });
 
 function setUser(user) {
+  clearTimeout(saveTimer);
+  unsaved = false;
+  hideSaveError();
   state.user = user;
   state.prefs = user ? prefsFromJSON(user.prefs) : loadGuestPrefs();
+  if (state.prefs.theme) setTheme(state.prefs.theme);
   updateAuthBtn();
   rerenderAll();
 }
@@ -712,6 +768,8 @@ function updateAuthBtn() {
 }
 
 async function signOut() {
+  await flushSaves();
+  if (unsaved && !confirm("Your last changes couldn't be saved. Sign out anyway?")) return;
   await api("/api/auth/logout", { method: "POST", body: {} }).catch(() => {});
   $("#profileDialog").close();
   setUser(null);
@@ -744,8 +802,17 @@ function renderProfile() {
   $("#areaSelect").innerHTML = opts.join("");
   $("#areaSelect").value = state.prefs.area || "";
 
+  renderServiceChips();
   renderOrderList();
   renderFavChips();
+}
+
+function renderServiceChips() {
+  // nhlOOM is left out: it's the same subscription as ESPN Select.
+  $("#serviceChips").innerHTML = Object.entries(SERVICES).filter(([k]) => k !== "nhlOOM").map(([k, s]) => {
+    const on = state.prefs.services.has(k);
+    return `<button type="button" class="chip ${on ? "active" : ""}" data-service="${k}" aria-pressed="${on}">${on ? "✓ " : ""}${esc(s.name)}</button>`;
+  }).join("");
 }
 
 function renderOrderList() {
@@ -780,19 +847,20 @@ function renderFavChips() {
   }).join("") : `<div class="muted small">Nothing pinned yet. Use ★ My Teams or tap ★ on any team or player.</div>`;
 }
 
-async function openProfile(scrollToOrder = false) {
+async function openProfile(scrollTo) {
   await loadTeams();
   renderProfile();
   $("#profileDialog").showModal();
-  if (scrollToOrder) $("#orderList").scrollIntoView({ block: "center" });
+  if (scrollTo) $(scrollTo).scrollIntoView({ block: "center" });
 }
 
 $("#areaSelect").addEventListener("change", (e) => { state.prefs.area = e.target.value; savePrefs(); renderOrderList(); rerenderAll(); });
 $("#resetOrder").onclick = () => { state.prefs.sportOrder = null; savePrefs(); renderOrderList(); rerenderAll(); };
 $("#profileDialog").addEventListener("change", (e) => {
   if (e.target.id === "pfName" && state.user) {
-    const name = e.target.value.trim();
-    api("/api/me", { method: "PUT", body: { name } }).then(({ user }) => { state.user = user; updateAuthBtn(); }).catch(() => {});
+    state.user.name = e.target.value.trim();
+    updateAuthBtn();
+    savePrefs();
   }
 });
 
@@ -809,6 +877,17 @@ document.addEventListener("click", (e) => {
   }
   const unfav = t.closest("[data-unfav]");
   if (unfav) { toggleFav(unfav.dataset.unfav); renderFavChips(); rerenderAll(); return; }
+
+  const svc = t.closest("[data-service]");
+  if (svc) {
+    const k = svc.dataset.service, s = state.prefs.services;
+    s.has(k) ? s.delete(k) : s.add(k);
+    savePrefs();
+    renderServiceChips();
+    $(`[data-service="${k}"]`).focus();
+    rerenderAll();
+    return;
+  }
 
   const pbp = t.closest("[data-pbp-toggle]");
   if (pbp) {
@@ -858,7 +937,8 @@ document.addEventListener("click", (e) => {
     rerenderAll();
     return;
   }
-  if (t.closest("[data-open-order]")) { e.preventDefault(); openProfile(true); return; }
+  if (t.closest("[data-open-order]")) { e.preventDefault(); openProfile("#orderList"); return; }
+  if (t.closest("[data-open-services]")) { e.preventDefault(); openProfile("#serviceChips"); return; }
   const ao = t.closest("[data-auth-open]");
   if (ao) { $("#profileDialog").close(); openAuth(ao.dataset.authOpen); return; }
   if (t.closest("[data-auth-mode]")) { setAuthMode(t.closest("[data-auth-mode]").dataset.authMode); return; }
@@ -879,7 +959,7 @@ $("#openTeams").onclick = () => { $("#teamsDialog").showModal(); renderTeamPicke
 $("#teamSearch").addEventListener("input", renderTeamPicker);
 $("#teamsDialog").addEventListener("close", () => { $("#teamSearch").value = ""; rerenderAll(); });
 $("#authBtn").onclick = () => (state.user ? openProfile() : openAuth("login"));
-$("#openOrder").onclick = () => openProfile(true);
+$("#openOrder").onclick = () => openProfile("#orderList");
 
 // ---------- boot ----------
 (async function boot() {
@@ -892,7 +972,7 @@ $("#openOrder").onclick = () => openProfile(true);
   SPORT_BY_ID = Object.fromEntries(SPORTS.map((s) => [s.id, s]));
   LEAGUE_BY_ID = Object.fromEntries(LEAGUES.map((l) => [l.id, l]));
   loadTeams();
-  if (me.user) { state.user = me.user; state.prefs = prefsFromJSON(me.user.prefs); }
+  if (me.user) { state.user = me.user; state.prefs = prefsFromJSON(me.user.prefs); if (state.prefs.theme) setTheme(state.prefs.theme); }
   updateAuthBtn();
   $("#pricesChecked").textContent = PRICES_CHECKED;
   rerenderAll();

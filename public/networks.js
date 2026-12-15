@@ -67,6 +67,13 @@ const NETWORK_RULES = [
 // Package that unlocks a regional-only game for fans who live outside the market.
 const OUT_OF_MARKET = { mlb: "mlbtv", nba: "nbaLP", nhl: "nhlOOM", nfl: "sundayTicket" };
 
+// Subscriptions that come with another one.
+const SERVICE_INCLUDES = { espnUnl: ["espnSelect", "nhlOOM"], espnSelect: ["nhlOOM"] };
+const ownedServices = (keys) => new Set(keys.flatMap((k) => [k, ...(SERVICE_INCLUDES[k] || [])]));
+
+// False when only the catch-all rule matches, i.e. the services listed are a guess.
+const isKnownNetwork = (network) => NETWORK_RULES.slice(0, -1).some(([re]) => re.test(network.trim()));
+
 function servicesForNetwork(network) {
   for (const [re, keys] of NETWORK_RULES) {
     if (re.test(network.trim())) return keys.map((k) => ({ key: k, ...SERVICES[k] }));

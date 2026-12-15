@@ -219,6 +219,8 @@ h3 { margin: 0; font-size: 16px; font-weight: 800; }
 .net-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 2px; }
 .net-name { font-weight: 800; }
 .net-market { font-size: 11px; color: var(--muted); font-weight: 600; }
+.watch-have { font-size: 13px; font-weight: 700; color: var(--ink); padding-top: 6px; }
+.kind.mine { background: var(--surface-3); color: var(--ink); }
 .opt { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; padding: 7px 0; border-top: 1px solid var(--hairline); text-decoration: none; color: inherit; }
 .opt:first-of-type { border-top: 0; }
 .opt:hover .opt-name { color: var(--accent); }
@@ -329,6 +331,10 @@ h3 { margin: 0; font-size: 16px; font-weight: 800; }
 .icon-btn { border: 1px solid var(--hairline); background: var(--surface); color: var(--ink); border-radius: var(--r-sm); width: 28px; height: 26px; cursor: pointer; font-size: 10px; }
 .icon-btn:disabled { opacity: .3; cursor: default; }
 .icon-btn:not(:disabled):hover { border-color: var(--accent); }
+.service-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.save-error { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 100; width: max-content; max-width: calc(100vw - 32px); display: flex; gap: 12px; align-items: center; padding: 10px 14px; border: 1px solid var(--hairline); border-radius: var(--r-lg); background: var(--surface-3); color: var(--error); font-size: 13px; font-weight: 600; box-shadow: var(--float-shadow); }
+.save-error[hidden] { display: none; }
+.save-error .link-btn { flex: none; }
 .fav-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .fav-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 8px; border-radius: 999px; background: var(--gold-soft); font-weight: 600; font-size: 13px; }
 .fav-chip img { width: 18px; height: 18px; object-fit: contain; }

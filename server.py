@@ -36,6 +36,7 @@ EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$")
 FAV_RE = re.compile(r"^[a-z0-9]{1,12}:p?[0-9]{1,12}$")
 SPORT_IDS = {s for s, _ in espn.SPORTS}
 AREA_RE = re.compile(r"^([A-Z]{2}|CAN|INTL)?$")
+SERVICE_RE = re.compile(r"^[A-Za-z]{1,20}$")  # keys of SERVICES in public/networks.js
 
 
 class ApiError(Exception):
@@ -63,7 +64,7 @@ def _record_fail(key):
 # ---------- prefs validation ----------
 def clean_prefs(p, base=None):
     """Accept only well-formed preference fields; merge onto `base`."""
-    out = {"favorites": [], "sportOrder": None, "area": "", "favNames": {}}
+    out = {"favorites": [], "sportOrder": None, "area": "", "favNames": {}, "services": [], "theme": ""}
     out.update(base or {})
     if not isinstance(p, dict):
         return out
@@ -74,6 +75,10 @@ def clean_prefs(p, base=None):
         out["sportOrder"] = [s for s in dict.fromkeys(so) if s in SPORT_IDS] if isinstance(so, list) else None
     if isinstance(p.get("area"), str) and AREA_RE.match(p["area"]):
         out["area"] = p["area"]
+    if isinstance(p.get("services"), list):
+        out["services"] = list(dict.fromkeys(s for s in p["services"] if isinstance(s, str) and SERVICE_RE.match(s)))[:50]
+    if p.get("theme") in ("light", "dark"):
+        out["theme"] = p["theme"]
     names = p.get("favNames") if isinstance(p.get("favNames"), dict) else out.get("favNames") or {}
     out["favNames"] = {k: str(v)[:60] for k, v in names.items() if k in out["favorites"] and isinstance(v, str)}
     return out
@@ -89,6 +94,8 @@ def merge_guest_prefs(stored, guest):
         merged["sportOrder"] = guest["sportOrder"]
     if not merged.get("area") and guest.get("area"):
         merged["area"] = guest["area"]
+    for k in ("services", "theme"):
+        merged[k] = merged[k] or guest[k]
     return merged
 
 

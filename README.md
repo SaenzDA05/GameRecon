@@ -19,7 +19,8 @@ Then open http://localhost:5173 (`PORT=8080 python server.py` to change port).
 - **Where To Watch** box per game: every channel, ways to get it, subscription type, estimated monthly price
 - **Play-by-play** under it: latest 3 plays, click to scroll the full list; live games refresh every 30s
 - Live games are highlighted with the score and clock, and float to the top of their sport
-- **Accounts** (email + password): pinned teams/players, sport order, and area sync across devices.
+- **My services**: pick the subscriptions you have; games you can watch on them get a ✓
+- **Accounts** (email + password): pinned teams/players, services, sport order, area, and theme sync across devices.
   Guests get the same features saved in the browser; signing in merges them into the account.
 - **Sport order**: set your own, or by default it's ranked by popularity in your area
   (your state if set, otherwise guessed from your time zone)

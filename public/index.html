@@ -116,7 +116,7 @@
         </div>
         <button type="button" class="btn btn-ghost" data-close aria-label="Close">✕</button>
       </div>
-      <p class="muted small" id="authBlurb">Sign in to sync your teams and sport order on every device.</p>
+      <p class="muted small" id="authBlurb">Sign in to sync your teams, services and settings on every device.</p>
       <label class="field" id="nameField" hidden>
         <span>Name</span>
         <input name="name" autocomplete="name" maxlength="60" />
@@ -159,6 +159,12 @@
         </section>
 
         <section class="pf-section">
+          <h3>My services</h3>
+          <p class="muted small">Tap what you already have. Games you can watch on it get a ✓. Blackouts and your exact plan can still change what's available.</p>
+          <div class="service-chips" id="serviceChips"></div>
+        </section>
+
+        <section class="pf-section">
           <div class="pf-row">
             <h3>Sport order</h3>
             <button type="button" class="btn btn-ghost small-btn" id="resetOrder">Reset to popular near me</button>
@@ -174,6 +180,11 @@
       </div>
     </form>
   </dialog>
+
+  <div class="save-error" id="saveError" role="alert" hidden>
+    <span id="saveErrorText"></span>
+    <button type="button" class="link-btn" id="saveRetry">Try again</button>
+  </div>
 
   <script src="networks.js"></script>
   <script src="sports.js"></script>
