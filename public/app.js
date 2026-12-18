@@ -3,10 +3,13 @@
 
 // ---------- config (filled at boot from /api/config) ----------
 let SPORTS = [], LEAGUES = [], SPORT_BY_ID = {}, LEAGUE_BY_ID = {};
-const SPORT_ICON = {
-  nfl: "🏈", cfb: "🏈", nba: "🏀", wnba: "🏀", cbb: "🏀", mlb: "⚾", cbase: "⚾", nhl: "🏒",
-  soccer: "⚽", ufc: "🥊", f1: "🏎️", nascar: "🏁", tennis: "🎾", golf: "⛳",
-};
+// Lucide icons (ISC license), drawn with currentColor.
+const ICON = Object.fromEntries(Object.entries({
+  star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+}).map(([k, d]) => [k, `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`]));
 const SESSION_NAME = { FP1: "Practice 1", FP2: "Practice 2", FP3: "Practice 3", Qual: "Qualifying", SS: "Sprint Qualifying", SR: "Sprint", Race: "Race" };
 
 // ---------- state ----------
@@ -351,7 +354,7 @@ function timeLabel(ev, { showDate = false } = {}) {
 
 function star(k, name) {
   const on = isFav(k);
-  return `<button type="button" class="star-btn ${on ? "on" : ""}" title="${on ? "Unpin" : "Pin"} ${esc(name)}" data-fav="${esc(k)}" data-name="${esc(name)}">★</button>`;
+  return `<button type="button" class="star-btn ${on ? "on" : ""}" title="${on ? "Unpin" : "Pin"} ${esc(name)}" data-fav="${esc(k)}" data-name="${esc(name)}">${ICON.star}</button>`;
 }
 
 const cardId = (ev, pinned) => `${pinned ? "p" : "g"}-${ev.league}-${ev.id}`;
@@ -483,7 +486,7 @@ function renderSections(events) {
       body = `<div class="game-list">${evs.map((e) => card(e)).join("")}</div>`;
     }
     return `<section class="sport-sec">
-      <div class="league-head"><span class="sport-icon">${SPORT_ICON[sid] || "•"}</span>${esc(sp.name)}
+      <div class="league-head">${esc(sp.name)}
         <span class="muted small">${plural(evs.length, sid === "tennis" || sid === "golf" ? "event" : sid === "f1" || sid === "nascar" ? "race weekend" : "game")}</span></div>
       ${body}</section>`;
   }).join("");
@@ -568,7 +571,7 @@ async function renderPinned({ fresh = false } = {}) {
 function renderChips() {
   const items = [{ id: "all", name: "All sports" }, ...sportOrder().map((id) => SPORT_BY_ID[id])];
   $("#sportChips").innerHTML = items.map((s) =>
-    `<button class="chip ${state.sport === s.id ? "active" : ""}" data-sport="${s.id}">${s.id === "all" ? "🏟️" : SPORT_ICON[s.id]} ${esc(s.name)}</button>`).join("");
+    `<button class="chip ${state.sport === s.id ? "active" : ""}" data-sport="${s.id}">${esc(s.name)}</button>`).join("");
   const { region, guessed } = regionFor(state.prefs.area);
   $("#orderHint").innerHTML = state.prefs.sportOrder
     ? `Showing sports in <b>your order</b>.`
@@ -639,7 +642,7 @@ function setTheme(theme) {
 function applyThemeButton() {
   const light = document.documentElement.dataset.theme === "light";
   const b = $("#themeToggle");
-  b.textContent = light ? "☾" : "☀";
+  b.innerHTML = light ? ICON.moon : ICON.sun;
   b.setAttribute("aria-label", light ? "Switch to dark mode" : "Switch to light mode");
   document.querySelector('meta[name="theme-color"]').content = light ? "#f3f4f6" : "#121315";
 }
@@ -664,7 +667,7 @@ async function renderTeamPicker() {
   $("#teamGrid").innerHTML = teams.map((t) => {
     const k = teamKey(pickerLeague, t.id);
     return `<button type="button" class="team-pick ${isFav(k) ? "on" : ""}" data-fav="${esc(k)}" data-name="${esc(t.name)}">
-      ${t.logo ? `<img src="${esc(t.logo)}" alt="" loading="lazy">` : ""}${esc(t.name)}<span class="s">★</span></button>`;
+      ${t.logo ? `<img src="${esc(t.logo)}" alt="" loading="lazy">` : ""}${esc(t.name)}<span class="s">${ICON.star}</span></button>`;
   }).join("") || `<div class="muted">No teams found.</div>`;
   $("#teamsSaveNote").textContent = state.user ? "Saved to your account" : "Saved on this device · sign in to sync";
 }
@@ -825,7 +828,7 @@ function renderOrderList() {
   $("#orderList").innerHTML = order.map((id, i) => `
     <li class="order-item">
       <span class="order-num">${i + 1}</span>
-      <span class="order-name">${SPORT_ICON[id] || ""} ${esc(SPORT_BY_ID[id].name)}</span>
+      <span class="order-name">${esc(SPORT_BY_ID[id].name)}</span>
       <button type="button" class="icon-btn" data-move="${id}" data-dir="-1" ${i === 0 ? "disabled" : ""} aria-label="Move ${esc(SPORT_BY_ID[id].name)} up">▲</button>
       <button type="button" class="icon-btn" data-move="${id}" data-dir="1" ${i === order.length - 1 ? "disabled" : ""} aria-label="Move ${esc(SPORT_BY_ID[id].name)} down">▼</button>
     </li>`).join("");
@@ -843,7 +846,7 @@ function renderFavChips() {
   $("#favChips").innerHTML = favs.length ? favs.map((k) => {
     const f = favLabel(k);
     return `<span class="fav-chip">${f.logo ? `<img src="${esc(f.logo)}" alt="">` : ""}${esc(f.name)}<span class="muted small">${esc(f.where || "")}</span>
-      <button type="button" class="x" data-unfav="${esc(k)}" aria-label="Unpin ${esc(f.name)}">✕</button></span>`;
+      <button type="button" class="x" data-unfav="${esc(k)}" aria-label="Unpin ${esc(f.name)}">${ICON.x}</button></span>`;
   }).join("") : `<div class="muted small">Nothing pinned yet. Use ★ My Teams or tap ★ on any team or player.</div>`;
 }
 

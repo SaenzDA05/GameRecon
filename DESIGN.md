@@ -5,7 +5,7 @@ description: |
   A dark, dense sports-app UI where the games are the color. Near-black canvas and a flat
   three-step surface ladder; team logos and team colors supply nearly all saturation.
   Exactly four signal colors, each with one job: blue = act, red = live, green = free/cheapest,
-  gold = pinned. Inter at heavy weights for UI, Barlow Condensed for scoreboard numbers and
+  gold = pinned. Source Sans 3 for UI, Bebas Neue for scoreboard numbers and
   section titles.
 sources: |
   Synthesized from awesome-design-md (MIT): 1win (sportsbook density, surface ladder, rails,
@@ -15,15 +15,15 @@ sources: |
 
 colors:
   # dark (default)
-  canvas: "#121315"      # page, top bar, sport rail
-  surface: "#1b1d21"     # cards, rail tiles, dialogs
-  surface-2: "#23262b"   # card side panel (watch + play-by-play), inputs
-  surface-3: "#2d3036"   # hover, chips, pressed
-  hairline: "#2a2d33"    # 1px borders and dividers
-  ink: "#f0f2f5"         # primary text
-  muted: "#9aa1b1"       # secondary text, inactive nav
-  faint: "#5d626c"       # placeholders, disabled, empty stars
-  accent: "#2f8cff"      # ACT: buttons, links, active tab/sport, focus ring
+  canvas: "#0b1120"      # page, top bar, sport rail
+  surface: "#111827"     # cards, rail tiles, dialogs
+  surface-2: "#172033"   # card side panel (watch + play-by-play), inputs
+  surface-3: "#1e293b"   # hover, chips, pressed
+  hairline: "#1f2a3c"    # 1px borders and dividers
+  ink: "#f8fafc"         # primary text
+  muted: "#94a3b8"       # secondary text, inactive nav
+  faint: "#64748b"       # placeholders, disabled, empty stars
+  accent: "#3b82f6"      # ACT: buttons, links, active tab/sport, focus ring
   live: "#ff3b47"        # LIVE ONLY: badges, live rail, live card edge
   free: "#1fc76a"        # FREE/CHEAPEST ONLY: antenna option, "From $" line, scoring plays
   gold: "#f5b70a"        # PINNED ONLY: stars, pinned card edge
@@ -37,19 +37,19 @@ colors:
   light-accent: "#0a6cff"
 
 typography:
-  ui:      { fontFamily: Inter, weights: [500, 600, 800] }
-  display: { fontFamily: Barlow Condensed, weights: [700, 800], textTransform: uppercase }
+  ui:      { fontFamily: Source Sans 3, weights: [400, 600, 700, 800] }
+  display: { fontFamily: Bebas Neue, weights: [400], textTransform: uppercase }
   scale:
-    score-live: 30px Barlow Condensed 800, tabular
-    score:      24px Barlow Condensed 800, tabular
-    page-title: 26px Barlow Condensed 800 uppercase, letter-spacing .01em
-    sport-head: 18px Barlow Condensed 800 uppercase, letter-spacing .03em
-    team:       15px Inter 600
-    body:       14px Inter 500
-    meta:       12–13px Inter 600
-    eyebrow:    11–12px Inter 800 uppercase, letter-spacing .08em
+    score-live: 30px Bebas Neue, tabular
+    score:      24px Bebas Neue, tabular
+    page-title: 26px Bebas Neue uppercase, letter-spacing .01em
+    sport-head: 18px Bebas Neue uppercase, letter-spacing .03em
+    team:       15px Source Sans 3 600
+    body:       15px Source Sans 3 500
+    meta:       12–13px Source Sans 3 600
+    eyebrow:    11–12px Source Sans 3 800 uppercase, letter-spacing .08em
 
-rounded: { sm: 6px, md: 8px, lg: 10px, card: 16px, full: 999px }
+rounded: { sm: 6px, md: 8px, lg: 10px, card: 14px, full: 999px }
 spacing: { base: 8px, scale: [2, 4, 8, 12, 16, 20, 24, 32] }
 
 components:
@@ -68,7 +68,7 @@ components:
 - Keep the chrome achromatic. Color comes from team logos, the team-color bar, and the four signals.
 - Use each signal for its one job only: **blue acts, red is live, green is free/cheapest, gold is pinned.**
 - Build depth with the surface ladder (canvas → surface → surface-2 → surface-3) and hairlines.
-- Set scores, times on live tiles, page titles and sport headings in Barlow Condensed, uppercase where it's a label.
+- Set scores, times on live tiles, page titles and sport headings in Bebas Neue, uppercase where it's a label.
 - Keep it dense: this is an app for scanning dozens of games, not a landing page.
 - Horizontal scrolling strips (live rail, sport strip on mobile) instead of wrapping rows.
 
@@ -78,3 +78,9 @@ components:
 - Don't add drop shadows to cards; only floating layers (dialogs) get a shadow.
 - Don't introduce new accent hues. Team colors are content and only appear in the team bar / tiles.
 - Don't put more than one primary (blue-filled) button in a view.
+
+
+## Icons and motion (Dec 2026 refresh, guided by the ui-ux-pro-max skill)
+- Icons are inline Lucide SVGs (`.ico`, `currentColor`); no emoji as icons.
+- Interactive elements ease color/background over 180ms and press to 98% scale; `prefers-reduced-motion` turns all motion off.
+- Slate palette (Tailwind slate scale). Red stays live-only, so the skill's red primary was not adopted.

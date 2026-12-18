@@ -68,22 +68,24 @@ def _page(base, path, title, desc, body, ld=None):
   <meta name="theme-color" content="#121315">
   {head_extras(base, title, desc, path)}
   {ld_tag}
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Source+Sans+3:wght@400;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
   <style>
     .seo {{ max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }}
-    .seo h1 {{ font-family: var(--display); font-size: 2.2rem; line-height: 1.05; margin: 18px 0 6px; }}
-    .seo h2 {{ font-family: var(--display); font-size: 1.4rem; margin: 28px 0 8px; }}
+    .seo h1 {{ font-family: var(--display); font-weight: 400; font-size: 2.8rem; line-height: 1.05; margin: 18px 0 6px; }}
+    .seo h2 {{ font-family: var(--display); font-weight: 400; font-size: 1.7rem; margin: 28px 0 8px; }}
     .seo a {{ color: var(--accent); }}
     .seo .row {{ background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-card); padding: 14px 16px; margin: 10px 0; }}
     .seo .row b {{ display: block; font-size: 1.05rem; }}
-    .seo .svc {{ display: block; color: var(--muted); font-size: .9rem; margin-top: 2px; }}
+    .seo .svc {{ display: block; color: var(--muted); font-size: .9rem; margin-top: 2px; text-decoration: none; }}
+    .seo a.svc:hover {{ color: var(--accent); }}
     .seo .cta {{ display: inline-block; margin-top: 20px; padding: 10px 16px; border-radius: var(--r-md); background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; }}
     .seo .teams a {{ display: inline-block; margin: 0 14px 6px 0; }}
   </style>
 </head>
 <body>
   <main class="seo">
-    <a class="brand" href="/" aria-label="GameRecon home"><span class="brand-mark" aria-hidden="true">▶</span>
+    <a class="brand" href="/" aria-label="GameRecon home"><span class="brand-mark" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><polygon points="7 4 20 12 7 20 7 4"/></svg></span>
       <span class="brand-word">Game<b>Recon</b></span></a>
     {body}
     <p><a class="cta" href="/">See every game today on GameRecon</a></p>
