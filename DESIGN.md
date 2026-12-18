@@ -84,3 +84,6 @@ components:
 - Icons are inline Lucide SVGs (`.ico`, `currentColor`); no emoji as icons.
 - Interactive elements ease color/background over 180ms and press to 98% scale; `prefers-reduced-motion` turns all motion off.
 - Slate palette (Tailwind slate scale). Red stays live-only, so the skill's red primary was not adopted.
+
+## Logo (Dec 2026)
+- "Recon" = scouting: a scope/radar mark (crosshair ring + play button) on a blue-to-cyan tile, with a slow radar sweep (faster on hover) and a red ping while any game is live. Wordmark: GAME in ink, RECON in the same blue-to-cyan gradient. Static copy in `public/favicon.svg`.

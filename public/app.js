@@ -726,6 +726,7 @@ async function renderLiveRail({ fresh = false } = {}) {
     .filter((e) => e.state === "in" && e.kind === "match")
     .sort((a, b) => order.indexOf(a.sport) - order.indexOf(b.sport) || byStart(a, b));
   $("#liveRail").hidden = !live.length;
+  $(".brand").classList.toggle("is-live", live.length > 0);
   $("#liveTiles").innerHTML = live.map((ev) => {
     const row = (t, o) => {
       const trailing = Number(t.score) < Number(o.score);

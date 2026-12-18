@@ -65,7 +65,8 @@ def _page(base, path, title, desc, body, ld=None):
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{escape(title)}</title>
   <meta name="description" content="{escape(desc)}">
-  <meta name="theme-color" content="#121315">
+  <meta name="theme-color" content="#0b1120">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   {head_extras(base, title, desc, path)}
   {ld_tag}
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Source+Sans+3:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -85,7 +86,16 @@ def _page(base, path, title, desc, body, ld=None):
 </head>
 <body>
   <main class="seo">
-    <a class="brand" href="/" aria-label="GameRecon home"><span class="brand-mark" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><polygon points="7 4 20 12 7 20 7 4"/></svg></span>
+    <a class="brand" href="/" aria-label="GameRecon home"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32">
+          <defs><linearGradient id="grMark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2563eb"/><stop offset="1" stop-color="#06b6d4"/></linearGradient>
+            <linearGradient id="grSweep" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".55"/></linearGradient></defs>
+          <rect width="32" height="32" rx="9" fill="url(#grMark)"/>
+          <g class="sweep"><path d="M16 16 L16 5.5 A10.5 10.5 0 0 1 25.1 10.75 Z" fill="url(#grSweep)"/></g>
+          <circle cx="16" cy="16" r="10.5" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.4"/>
+          <circle cx="16" cy="16" r="5.5" fill="none" stroke="#fff" stroke-opacity=".25" stroke-width="1"/>
+          <path d="M16 2.5v4M16 25.5v4M2.5 16h4M25.5 16h4" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+          <path d="M13.6 12v8l6.6-4z" fill="#fff"/>
+        </svg><span class="ping"></span></span>
       <span class="brand-word">Game<b>Recon</b></span></a>
     {body}
     <p><a class="cta" href="/">See every game today on GameRecon</a></p>
