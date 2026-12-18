@@ -330,13 +330,14 @@ a, button, .chip, .tab, .btn, .live-tile, .team-pick, .cal-day, .opt, .star-btn,
 .live-dot { color: var(--live); font-size: 11px; letter-spacing: .06em; }
 .pbp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-lg); cursor: pointer; }
 .pbp-list.open { max-height: 380px; overflow-y: auto; cursor: auto; overscroll-behavior: contain; }
-.play { display: grid; grid-template-columns: 60px 1fr; gap: 2px 8px; padding: 8px 10px; border-top: 1px solid var(--hairline); font-size: 13px; }
+.play { display: grid; grid-template-columns: 64px 1fr; gap: 3px 10px; padding: 9px 12px; border-top: 1px solid var(--hairline); font: 400 13px/1.5 Inter, var(--body); letter-spacing: -.005em; }
 .play:first-child { border-top: 0; }
-.play .when { color: var(--muted); font-size: 11.5px; font-weight: 800; font-variant-numeric: tabular-nums; padding-top: 1px; }
+.play .when { color: var(--muted); font: 500 11px/1.6 "JetBrains Mono", ui-monospace, monospace; padding-top: 1px; }
 .play .ptext { min-width: 0; overflow-wrap: anywhere; }
-.play .pscore { grid-column: 2; font-size: 11.5px; color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+.play .pscore { grid-column: 2; font: 500 11px/1.4 "JetBrains Mono", ui-monospace, monospace; color: var(--muted); }
 .play.scoring { background: var(--free-soft); box-shadow: inset 3px 0 0 var(--free); }
-.play.scoring .ptext { font-weight: 700; }
+.play.scoring .ptext { font-weight: 600; }
+.play.scoring .pscore { color: var(--free); font-weight: 700; }
 .more-btn, .pbp-toggle { align-self: flex-start; border: 0; background: none; color: var(--accent); font-size: 13px; font-weight: 700; padding: 4px 0; cursor: pointer; }
 
 /* ---------- tennis / ufc rows ---------- */
