@@ -68,6 +68,14 @@ The repo includes a `Dockerfile` and `railway.json` (health check at `/api/healt
 
 Any Docker host works the same way (Fly.io, Render, a VPS): run the image, mount a volume at `/data`, set the variables above.
 
+## Search, link previews, analytics
+
+- `seo.py` serves pages Google can read: `/teams`, `/team/<league>/<id>`, `/game/<league>/<date>/<id>`,
+  plus `/sitemap.xml` and `/robots.txt`. Every page has link-preview tags using `public/og.png`.
+- Optional env vars: `GOATCOUNTER=<your code>` (free analytics from goatcounter.com) and
+  `GOOGLE_SITE_VERIFICATION=<token>` (Google Search Console's HTML-tag method).
+- `python scripts/daily_image.py` makes today's "Where to watch tonight" post image (needs `pip install pillow`).
+
 ## Prices
 
 `public/networks.js` holds every service's list price with a `src` link and the `PRICES_CHECKED` date shown in the footer.

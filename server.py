@@ -9,7 +9,9 @@ Stdlib only. Production env vars:
     DATA_DIR=/data     where the SQLite database lives (a persistent volume)
     TURSO_DATABASE_URL / TURSO_AUTH_TOKEN  keep accounts in Turso instead (needed on hosts
                        without a persistent disk, e.g. Render's free tier)
-    PUBLIC_URL=https://gamerecon.app   base URL used in emailed links (never taken from the Host header)
+    PUBLIC_URL=https://gamerecon.app   base URL used in emailed links, canonical/preview tags and the sitemap
+                       (never taken from the Host header)
+    GOATCOUNTER=<code> / GOOGLE_SITE_VERIFICATION=<token>  see seo.py
     RESEND_API_KEY / EMAIL_FROM        see mailer.py
 """
 import json
@@ -25,13 +27,15 @@ from urllib.parse import parse_qs, urlparse
 import db
 import espn
 import mailer
+import seo
 
 PUBLIC = Path(__file__).parent / "public"
 COOKIE = "gt_session"
 SECURE = os.environ.get("SECURE_COOKIES") == "1"
 TRUST_PROXY = os.environ.get("TRUST_PROXY") == "1"
 PORT = int(os.environ.get("PORT", 5173))
-PUBLIC_URL = (os.environ.get("PUBLIC_URL") or f"http://localhost:{PORT}").rstrip("/")
+# Render sets RENDER_EXTERNAL_URL itself, so links work there even before PUBLIC_URL is filled in.
+PUBLIC_URL = (os.environ.get("PUBLIC_URL") or os.environ.get("RENDER_EXTERNAL_URL") or f"http://localhost:{PORT}").rstrip("/")
 EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$")
 FAV_RE = re.compile(r"^[a-z0-9]{1,12}:p?[0-9]{1,12}$")
 SPORT_IDS = {s for s, _ in espn.SPORTS}
@@ -127,7 +131,20 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/api/"):
             return self._api("GET")
-        return super().do_GET()
+        try:
+            page = seo.route(urlparse(self.path).path, PUBLIC_URL)
+        except Exception as e:
+            self.log_error("Page error: %r", e)
+            page = (500, "text/plain; charset=utf-8", "Server error")
+        if not page:
+            return super().do_GET()
+        status, ctype, text = page
+        data = text.encode()
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def do_POST(self):
         self._api("POST")
