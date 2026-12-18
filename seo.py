@@ -10,6 +10,7 @@ The app itself (public/index.html) stays a client-side page; these give crawlers
 import json
 import os
 import re
+import time
 from datetime import datetime, timedelta, timezone
 from html import escape
 from pathlib import Path
@@ -219,14 +220,22 @@ def game_page(base, lid, date, eid):
     return 200, _page(base, _game_path(ev, date), title, desc, body, ld)
 
 
+_sitemap_cache = [0.0, ""]
+
+
 def sitemap(base):
+    """Cached for an hour: building it fetches a week of schedules, and crawlers give up on slow sitemaps."""
+    if time.time() - _sitemap_cache[0] < 3600 and _sitemap_cache[1]:
+        return 200, _sitemap_cache[1]
     urls = [f"{base}/", f"{base}/teams"]
     urls += [f"{base}/team/{lid}/{t['id']}-{slug(t['name'])}" for lid, ts in TEAMS.items() if lid in espn.LEAGUE_BY_ID for t in ts]
     for d in range(0, 7):
         date = _ldate(d)
         urls += [f"{base}{_game_path(ev, date)}" for ev in espn.day(date) if ev.get("kind") == "match"]
     body = "".join(f"<url><loc>{escape(u)}</loc></url>" for u in dict.fromkeys(urls))
-    return 200, f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{body}</urlset>'
+    xml = f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{body}</urlset>'
+    _sitemap_cache[:] = [time.time(), xml]
+    return 200, xml
 
 
 def robots(base):

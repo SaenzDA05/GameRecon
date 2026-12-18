@@ -403,4 +403,5 @@ if __name__ == "__main__":
     db.init()
     print(f"GameRecon running at http://localhost:{PORT} (db: {db.describe()}, "
           f"email: {'Resend' if mailer.API_KEY else 'console (dev)'})", flush=True)
+    threading.Thread(target=seo.sitemap, args=(PUBLIC_URL,), daemon=True).start()  # warm the sitemap cache
     ThreadingHTTPServer(("", PORT), Handler).serve_forever()
