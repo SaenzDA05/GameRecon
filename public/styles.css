@@ -329,7 +329,22 @@ a, button, .chip, .tab, .btn, .live-tile, .team-pick, .cal-day, .opt, .star-btn,
 
 .live-dot { color: var(--live); font-size: 11px; letter-spacing: .06em; }
 .pbp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-lg); cursor: pointer; }
-.pbp-list.open { max-height: 380px; overflow-y: auto; cursor: auto; overscroll-behavior: contain; }
+.pbp-list.open { max-height: 560px; overflow-y: auto; cursor: auto; overscroll-behavior: contain; }
+/* Opened play-by-play: the card's right side widens and Highlights sits beside the full play list. */
+.pbp-split { display: grid; gap: 12px; }
+.pbp-main, .hl { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+@media (min-width: 1100px) {
+  .game:has(.pbp-split) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); }
+  .pbp-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+.hl-chips { display: inline-flex; gap: 4px; margin-left: auto; }
+.hl-chip { border: 1px solid var(--hairline); background: none; color: var(--muted); font: 700 11px/1 var(--body); padding: 4px 8px; border-radius: 999px; cursor: pointer; }
+.hl-chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.hl-empty { padding: 12px; border: 1px dashed var(--hairline); border-radius: var(--r-lg); }
+.hl-tag { display: block; width: fit-content; margin-top: 4px; padding: 2px 5px; border-radius: 4px; font: 700 9.5px/1.2 var(--body); letter-spacing: .04em; text-transform: uppercase; background: var(--accent-soft, rgba(59,130,246,.15)); color: var(--accent); }
+.hl-injury, .hl-ejection { background: rgba(239, 68, 68, .15); color: #f87171; }
+.hl-turnover, .hl-card { background: rgba(245, 158, 11, .15); color: #fbbf24; }
+.hl-score, .hl-home-run { background: var(--free-soft); color: var(--free); }
 .play { display: grid; grid-template-columns: 64px 1fr; gap: 3px 10px; padding: 9px 12px; border-top: 1px solid var(--hairline); font: 400 13px/1.5 Inter, var(--body); letter-spacing: -.005em; }
 .play:first-child { border-top: 0; }
 .play .when { color: var(--muted); font: 500 11px/1.6 "JetBrains Mono", ui-monospace, monospace; padding-top: 1px; }

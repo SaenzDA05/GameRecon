@@ -267,6 +267,43 @@ const playsCache = new Map();   // "league:id" -> { t, plays }
 const pbpEvents = new Map();    // "league:id" -> event (for team abbreviations / live state)
 const pbpOpen = new Set();      // expanded boxes
 const pbpInflight = new Set();
+const hlTeam = new Map();       // "league:id" -> "all" | "away" | "home" (Highlights filter)
+
+// Key moments: scores (not in basketball, where every basket is one), injuries, turnovers, big gains,
+// ejections, cards, and lead changes. Returns plays (newest first) tagged with why they matter.
+function highlights(plays, ev) {
+  const hoops = /basketball|nba|wnba/i.test(ev?.league || "") || /basketball/i.test(ev?.sport || "");
+  const out = [];
+  for (let i = 0; i < plays.length; i++) {
+    const p = plays[i], t = p.text, prev = plays[i + 1];
+    let tag = "";
+    if (/injur/i.test(t)) tag = "Injury";
+    else if (/ejected|flagrant|red card/i.test(t)) tag = "Ejection";
+    else if (/intercept|fumble.*recover|turnover on downs|safety/i.test(t)) tag = "Turnover";
+    else if (/yellow card/i.test(t)) tag = "Card";
+    else if (p.scoring && !hoops) tag = /home run|homers/i.test(t) ? "Home run" : "Score";
+    else if ((+(t.match(/for (\d+) yards?/i)?.[1]) || 0) >= 20) tag = "Big play";
+    else if (prev && p.home != null && prev.home != null) {
+      const lead = Math.sign(p.home - p.away), was = Math.sign(prev.home - prev.away);
+      if (lead && was && lead !== was) tag = "Lead change";
+    }
+    if (tag) out.push({ ...p, tag });
+  }
+  return out;
+}
+
+function hlBox(key, c, ev) {
+  const all = highlights(c.plays, ev);
+  const side = hlTeam.get(key) || "all";
+  const hasTeams = ev?.home?.id && all.some((p) => p.team);
+  const want = side === "all" || !hasTeams ? null : String(ev[side].id);
+  const list = want ? all.filter((p) => String(p.team) === want) : all;
+  const chip = (s, label) => `<button type="button" class="hl-chip ${side === s ? "on" : ""}" data-hl-team="${esc(key)}|${s}">${esc(label)}</button>`;
+  const chips = hasTeams ? `<span class="hl-chips">${chip("all", "All")}${chip("away", ev.away.abbr || "Away")}${chip("home", ev.home.abbr || "Home")}</span>` : "";
+  return `<div class="hl"><div class="box-title"><span>Highlights</span>${chips}</div>
+    ${list.length ? `<ol class="pbp-list open hl-list">${list.map((p) => playRow(p, ev)).join("")}</ol>`
+      : `<div class="muted small hl-empty">No big moments${want ? " for this team" : ""} yet.</div>`}</div>`;
+}
 
 function pbpBox(ev) {
   const key = `${ev.league}:${ev.id}`;
@@ -283,19 +320,20 @@ function pbpInner(key) {
   if (!c.plays.length) return `${head}<div class="muted small">No plays posted yet.</div>`;
   const open = pbpOpen.has(key);
   const shown = open ? c.plays : c.plays.slice(0, 3);
-  return `${head}
-    <ol class="pbp-list ${open ? "open" : ""}" ${open ? "" : `data-pbp-toggle="${esc(key)}" title="See all plays"`}>
+  const list = `<ol class="pbp-list ${open ? "open" : ""}" ${open ? "" : `data-pbp-toggle="${esc(key)}" title="See all plays"`}>
       ${shown.map((p) => playRow(p, ev)).join("")}
-    </ol>
-    ${c.plays.length > 3 ? `<button type="button" class="pbp-toggle" data-pbp-toggle="${esc(key)}">
-      ${open ? "Show less ▴" : `See all ${c.plays.length} plays ▾`}</button>` : ""}`;
+    </ol>`;
+  const toggle = `<button type="button" class="pbp-toggle" data-pbp-toggle="${esc(key)}">
+      ${open ? "Show less ▴" : `See all ${c.plays.length} plays + highlights ▾`}</button>`;
+  if (!open) return `${head}${list}${toggle}`;
+  return `<div class="pbp-split"><div class="pbp-main">${head}${list}</div>${hlBox(key, c, ev)}</div>${toggle}`;
 }
 
 function playRow(p, ev) {
   const score = p.away != null && p.home != null && ev?.home
     ? `<span class="pscore">${esc(ev.away.abbr || "AWY")} ${p.away} – ${p.home} ${esc(ev.home.abbr || "HOM")}</span>` : "";
   return `<li class="play ${p.scoring ? "scoring" : ""}">
-    <span class="when">${esc(p.when)}</span>
+    <span class="when">${esc(p.when)}${p.tag ? `<span class="hl-tag hl-${p.tag.toLowerCase().replace(/\s+/g, "-")}">${esc(p.tag)}</span>` : ""}</span>
     <span class="ptext">${esc(p.text.trim())}</span>${score}</li>`;
 }
 
@@ -321,10 +359,9 @@ async function loadPlays(key, { force = false } = {}) {
 function paintPbp(key) {
   document.querySelectorAll(`.gx[data-gx="${CSS.escape(key)}"]`).forEach((el) => { el.innerHTML = gxInner(key); });
   document.querySelectorAll(`.pbp[data-pbp="${CSS.escape(key)}"]`).forEach((el) => {
-    const scroll = el.querySelector(".pbp-list")?.scrollTop;
+    const scrolls = [...el.querySelectorAll(".pbp-list")].map((l) => l.scrollTop);
     el.innerHTML = pbpInner(key);
-    const list = el.querySelector(".pbp-list");
-    if (list && scroll) list.scrollTop = scroll;
+    el.querySelectorAll(".pbp-list").forEach((l, i) => { if (scrolls[i]) l.scrollTop = scrolls[i]; });
   });
 }
 
@@ -1040,6 +1077,13 @@ document.addEventListener("click", (e) => {
     return;
   }
 
+  const hl = t.closest("[data-hl-team]");
+  if (hl) {
+    const [k, s] = hl.dataset.hlTeam.split("|");
+    hlTeam.set(k, s);
+    paintPbp(k);
+    return;
+  }
   const pbp = t.closest("[data-pbp-toggle]");
   if (pbp) {
     const k = pbp.dataset.pbpToggle;

@@ -378,7 +378,7 @@ def plays(league_id, event_id):
             for p in dr.get("plays") or []:
                 if p.get("id") not in ids:
                     ids.add(p.get("id"))
-                    raw.append(p)
+                    raw.append(p if p.get("team") else {**p, "team": dr.get("team") or {}})  # offense, for team filters
 
     for p in raw:
         text = p.get("text") or ""
