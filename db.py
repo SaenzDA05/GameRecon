@@ -166,6 +166,16 @@ def init():
                 user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 expires_at INTEGER NOT NULL
             )""", ()),
+        ("""CREATE TABLE IF NOT EXISTS picks (
+                user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                league     TEXT NOT NULL,
+                event_id   TEXT NOT NULL,
+                day        TEXT NOT NULL,
+                pick       TEXT NOT NULL,
+                result     INTEGER,
+                created_at INTEGER NOT NULL,
+                PRIMARY KEY (user_id, league, event_id)
+            )""", ()),
         ("""CREATE TABLE IF NOT EXISTS password_resets (
                 token_hash TEXT PRIMARY KEY,
                 user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -287,3 +297,33 @@ def set_password(user_id, password):
     _run([("UPDATE users SET pw_hash = ?, salt = ? WHERE id = ?", (_hash_pw(password, salt).hex(), salt.hex(), user_id)),
           ("DELETE FROM sessions WHERE user_id = ?", (user_id,)),
           ("DELETE FROM password_resets WHERE user_id = ?", (user_id,))])
+
+
+# ---------- game picks (points only, no money) ----------
+def set_pick(user_id, league, event_id, day, pick):
+    _run([("INSERT INTO picks (user_id, league, event_id, day, pick, created_at) VALUES (?, ?, ?, ?, ?, ?) "
+           "ON CONFLICT(user_id, league, event_id) DO UPDATE SET pick = excluded.pick, day = excluded.day",
+           (user_id, league, event_id, day, pick, int(time.time())))])
+
+
+def user_picks(user_id, since_day):
+    return _run([("SELECT league, event_id, pick, result FROM picks WHERE user_id = ? AND day >= ?", (user_id, since_day)),
+                 ("SELECT COALESCE(SUM(result), 0) AS correct, COUNT(result) AS graded FROM picks WHERE user_id = ?", (user_id,))])
+
+
+def ungraded(from_day, through_day):
+    """(league, day) pairs with picks waiting for a final score (recent days only)."""
+    return _run([("SELECT DISTINCT league, day FROM picks WHERE result IS NULL AND day BETWEEN ? AND ?",
+                  (from_day, through_day))])[0]["rows"]
+
+
+def grade(league, event_id, winner):
+    """winner is 'home', 'away', or '' (a draw: nobody's pick was right)."""
+    _run([("UPDATE picks SET result = CASE WHEN pick = ? THEN 1 ELSE 0 END "
+           "WHERE league = ? AND event_id = ? AND result IS NULL", (winner, league, event_id))])
+
+
+def leaderboard(limit=25):
+    return _run([("SELECT u.id, u.name, u.email, SUM(p.result) AS correct, COUNT(p.result) AS graded "
+                  "FROM picks p JOIN users u ON u.id = p.user_id WHERE p.result IS NOT NULL "
+                  "GROUP BY u.id ORDER BY correct DESC, graded ASC, u.id ASC LIMIT ?", (limit,))])[0]["rows"]

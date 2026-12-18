@@ -14,6 +14,8 @@ const SESSION_NAME = { FP1: "Practice 1", FP2: "Practice 2", FP3: "Practice 3", 
 
 // ---------- state ----------
 const state = {
+  picks: new Map(),   // "league:id" -> { pick: "home"|"away", result: 1|0|null }
+  record: null,
   view: "today",
   sport: "all",
   search: "",
@@ -307,9 +309,9 @@ async function loadPlays(key, { force = false } = {}) {
   try {
     const [league, id] = key.split(":");
     const d = await api(`/api/plays?league=${league}&id=${id}`);
-    playsCache.set(key, { t: Date.now(), plays: d.plays });
+    playsCache.set(key, { t: Date.now(), plays: d.plays, winprob: d.winprob || [], stats: d.stats || [] });
   } catch {
-    if (!c) playsCache.set(key, { t: Date.now(), plays: [] });
+    if (!c) playsCache.set(key, { t: Date.now(), plays: [], winprob: [], stats: [] });
   } finally {
     pbpInflight.delete(key);
   }
@@ -317,6 +319,7 @@ async function loadPlays(key, { force = false } = {}) {
 }
 
 function paintPbp(key) {
+  document.querySelectorAll(`.gx[data-gx="${CSS.escape(key)}"]`).forEach((el) => { el.innerHTML = gxInner(key); });
   document.querySelectorAll(`.pbp[data-pbp="${CSS.escape(key)}"]`).forEach((el) => {
     const scroll = el.querySelector(".pbp-list")?.scrollTop;
     el.innerHTML = pbpInner(key);
@@ -341,6 +344,115 @@ const pbpObserver = new IntersectionObserver((entries) => {
 function observePbp() {
   pbpObserver.disconnect();
   document.querySelectorAll(".pbp").forEach((el) => pbpObserver.observe(el));
+}
+
+// ---------- game extras: win probability, momentum, team stats (from the plays fetch) ----------
+const pct = (x) => Math.round(x * 100);
+const pctLabel = (n) => (n > 99 ? ">99" : n < 1 ? "<1" : String(n));
+function statNum(v) {
+  const m = /^(\d+):(\d+)$/.exec(v);  // possession time "31:47"
+  return m ? +m[1] * 60 + +m[2] : parseFloat(v);
+}
+
+function gxInner(key) {
+  const ev = pbpEvents.get(key), c = playsCache.get(key);
+  if (!ev || !c) return "";
+  const a = esc(ev.away.abbr || ev.away.short), h = esc(ev.home.abbr || ev.home.short);
+  const wp = c.winprob, last = wp[wp.length - 1];
+  let out = "";
+  if (last != null) {
+    const H = pct(last), A = 100 - H;
+    // Momentum: home win chance over the game; above the middle line = home ahead.
+    const pts = wp.map((p, i) => `${(i / Math.max(wp.length - 1, 1) * 100).toFixed(1)},${((1 - p) * 40).toFixed(1)}`).join(" ");
+    out += `
+      <div class="wp" aria-label="Win probability: ${a} ${A}%, ${h} ${H}%">
+        <div class="wp-head"><span>${a} <b>${pctLabel(A)}%</b></span><span class="gx-title">${ev.state === "post" ? "Win probability (final)" : "Win probability"}</span><span><b>${pctLabel(H)}%</b> ${h}</span></div>
+        <div class="wp-bar"><span class="wp-away" style="width:${A}%"></span><span class="wp-home" style="width:${H}%"></span></div>
+        ${wp.length > 2 ? `<svg class="momentum" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+          <line x1="0" y1="20" x2="100" y2="20" class="mid"/><polyline points="${pts}"/></svg>
+          <div class="momentum-key"><span>${h} ahead ↑</span><span>Game flow</span><span>↓ ${a} ahead</span></div>` : ""}
+      </div>`;
+  }
+  if (c.stats.length) {
+    out += `<div class="gstats">${c.stats.map((s) => {
+      const x = statNum(s.away), y = statNum(s.home), tot = x + y;
+      const aw = tot > 0 ? (x / tot) * 100 : 50;
+      return `<div class="gstat">
+        <span class="gs-v ${x > y ? "lead" : ""}">${esc(s.away)}</span>
+        <span class="gs-l">${esc(s.label)}<span class="gs-bar"><span class="gs-a" style="width:${aw.toFixed(0)}%"></span><span class="gs-h" style="width:${(100 - aw).toFixed(0)}%"></span></span></span>
+        <span class="gs-v ${y > x ? "lead" : ""}">${esc(s.home)}</span></div>`;
+    }).join("")}</div>`;
+  }
+  return out;
+}
+
+// Remember scores between refreshes so a team that just scored can flash for a few seconds.
+const lastScores = new Map(); // uid -> { away, home, changed: "away"|"home"|"", at }
+function scoreChange(ev) {
+  const prev = lastScores.get(ev.uid);
+  const now = { away: ev.away.score, home: ev.home.score, changed: prev?.changed || "", at: prev?.at || 0 };
+  if (prev && ev.state === "in") {
+    if (Number(ev.home.score) > Number(prev.home)) Object.assign(now, { changed: "home", at: Date.now() });
+    else if (Number(ev.away.score) > Number(prev.away)) Object.assign(now, { changed: "away", at: Date.now() });
+  }
+  lastScores.set(ev.uid, now);
+  return Date.now() - now.at < 6000 ? now.changed : "";
+}
+
+// ---------- picks (points only) ----------
+async function loadPicks() {
+  if (!state.user) { state.picks = new Map(); state.record = null; return; }
+  try {
+    const d = await api("/api/picks");
+    state.picks = new Map(d.picks.map((p) => [`${p.league}:${p.event_id}`, p]));
+    state.record = d.record;
+  } catch { /* keep what we had */ }
+}
+
+function pickRow(ev) {
+  const key = `${ev.league}:${ev.id}`, mine = state.picks.get(key);
+  if (ev.state === "pre") {
+    const btn = (which) => {
+      const t = ev[which];
+      return `<button type="button" class="pick-btn ${mine?.pick === which ? "on" : ""}" data-pick="${which}" data-pick-key="${esc(key)}"
+        data-pick-day="${ymd(ev.date)}" aria-pressed="${mine?.pick === which}">${esc(t.short)}</button>`;
+    };
+    return `<div class="pickrow"><span class="pick-q">${mine ? "Your pick" : "Who wins?"}</span>${btn("away")}${btn("home")}</div>`;
+  }
+  if (!mine) return "";
+  const res = mine.result === 1 ? `<span class="pick-res win">Correct +1</span>` : mine.result === 0 ? `<span class="pick-res lose">Missed</span>` : "";
+  return `<div class="pickrow"><span class="pick-q">Your pick</span><b>${esc(ev[mine.pick].short)}</b>${res}</div>`;
+}
+
+async function makePick(btn) {
+  if (!state.user) { openAuth("signup"); return; }
+  const [league, id] = btn.dataset.pickKey.split(":");
+  const prev = state.picks.get(btn.dataset.pickKey);
+  state.picks.set(btn.dataset.pickKey, { league, event_id: id, pick: btn.dataset.pick, result: null });
+  rerenderAll();
+  try {
+    await api("/api/picks", { method: "POST", body: { league, id, day: btn.dataset.pickDay, pick: btn.dataset.pick } });
+  } catch (ex) {
+    prev ? state.picks.set(btn.dataset.pickKey, prev) : state.picks.delete(btn.dataset.pickKey);
+    rerenderAll();
+    showSaveError(ex.message || "Couldn't save your pick");
+  }
+}
+
+async function picksView() {
+  let leaders = [];
+  try { leaders = (await api("/api/leaderboard")).leaders; } catch { /* shown as empty */ }
+  const rec = state.record;
+  const mine = state.user
+    ? `<div class="pk-card"><div class="pk-big">${rec ? `${rec.correct}<span>/${rec.graded}</span>` : "0<span>/0</span>"}</div>
+         <div><b>Your correct picks</b><div class="muted small">Pick a winner on any game before it starts. +1 point for each one you get right. Points only — no money, no prizes.</div></div></div>`
+    : `<div class="pk-card"><div><b>Pick winners, climb the leaderboard</b><div class="muted small">Tap a team under any upcoming game. +1 point for each correct pick. Points only — no money, no prizes.</div></div>
+         <button class="btn btn-primary" data-open-auth>Sign up to play</button></div>`;
+  const rows = leaders.length ? leaders.map((l, i) => `
+      <li class="lb-row"><span class="lb-rank">${i + 1}</span><span class="lb-name">${esc(l.name)}</span>
+        <span class="lb-score">${l.correct}<span class="muted"> / ${l.graded}</span></span></li>`).join("")
+    : `<li class="empty">No graded picks yet. Make a pick on today's games — results post after the final.</li>`;
+  return `${mine}<h3 class="lb-title">Leaderboard</h3><ol class="lb">${rows}</ol>`;
 }
 
 // ---------- cards ----------
@@ -371,7 +483,7 @@ function cardShell(ev, main, opts = {}) {
     <article id="${cardId(ev, opts.pinned)}" class="game ${favGame ? "is-pinned" : ""} ${ev.state === "in" ? "is-live" : ""} ${colors ? "has-colors" : ""}"${colors}>
       <div class="game-main">
         <div class="game-meta">
-          ${timeLabel(ev, opts)}
+          ${opts.noTime ? (ev.state === "in" ? `<span class="badge live">Live</span>` : "") : timeLabel(ev, opts)}
           <span class="badge">${esc(LEAGUE_BY_ID[ev.league]?.name || "")}</span>
           ${ev.note ? `<span class="badge note">${esc(ev.note)}</span>` : ""}
         </div>
@@ -386,21 +498,27 @@ function cardShell(ev, main, opts = {}) {
 }
 
 function matchCard(ev, opts) {
-  const row = (t) => {
-    const showScore = ev.state !== "pre" && t.score != null;
-    const loser = ev.completed && t.winner === false;
-    const other = t === ev.home ? ev.away : ev.home;
-    const trailing = ev.state === "in" && Number(t.score) < Number(other.score);
+  const scored = scoreChange(ev);
+  const showScore = ev.state !== "pre" && ev.away.score != null && ev.home.score != null;
+  const side = (t, which) => {
+    const other = which === "home" ? ev.away : ev.home;
+    const dim = (ev.completed && t.winner === false) || (ev.state === "in" && Number(t.score) < Number(other.score));
     return `
-      <div class="team ${loser ? "loser" : ""} ${trailing ? "trailing" : ""}">
-        ${t.logo ? `<img src="${esc(t.logo)}" alt="" loading="lazy">` : `<span class="logo-ph"></span>`}
-        <span class="team-name">${esc(t.name)}</span>
-        <span class="team-rec">${esc(t.record)}</span>
-        ${star(teamKey(ev.league, t.id), t.name)}
-        ${showScore ? `<span class="team-score">${esc(t.score)}</span>` : ""}
+      <div class="mu-team ${which} ${dim ? "dim" : ""} ${scored === which ? "scored" : ""}">
+        ${t.logo ? `<img class="mu-logo" src="${esc(t.logo)}" alt="" loading="lazy">` : `<span class="logo-ph mu-logo"></span>`}
+        <span class="mu-name"><span class="full">${esc(t.name)}</span><span class="short">${esc(t.short)}</span></span>
+        <span class="mu-sub">${esc(t.record)}${star(teamKey(ev.league, t.id), t.name)}</span>
       </div>`;
   };
-  return cardShell(ev, `<div class="teams">${row(ev.away)}${row(ev.home)}</div>`, opts);
+  const when = ev.start || ev.date;
+  const center = showScore
+    ? `<div class="mu-score"><span class="${scored === "away" ? "bump" : ""}">${esc(ev.away.score)}</span><span class="mu-dash">–</span><span class="${scored === "home" ? "bump" : ""}">${esc(ev.home.score)}</span></div>
+       <div class="mu-status ${ev.state === "in" ? "live" : ""}">${esc(ev.state === "post" ? ev.statusText || "Final" : ev.statusText || "")}</div>
+       ${scored ? `<div class="score-flash">${esc((scored === "home" ? ev.home : ev.away).short)} score!</div>` : ""}`
+    : `<div class="mu-time">${ev.timeTBD || !when ? "TBD" : fmtTime(when)}</div><div class="mu-status">${when ? fmtShortDay(when) : ""}</div>`;
+  if (ev.plays) pbpEvents.set(`${ev.league}:${ev.id}`, ev);
+  const extras = ev.plays ? `<div class="gx" data-gx="${esc(`${ev.league}:${ev.id}`)}">${gxInner(`${ev.league}:${ev.id}`)}</div>` : "";
+  return cardShell(ev, `<div class="matchup">${side(ev.away, "away")}<div class="mu-center">${center}</div>${side(ev.home, "home")}</div>${pickRow(ev)}${extras}`, { ...opts, noTime: true });
 }
 
 function sideBySide(players, sport, { sets = false } = {}) {
@@ -505,7 +623,12 @@ async function render({ fresh = false } = {}) {
   if (!fresh) el.innerHTML = `<div class="loading">Loading games…</div>`;
 
   let html;
-  if (state.view === "week") {
+  if (state.view === "picks") {
+    $("#viewTitle").textContent = "Picks";
+    $("#viewSub").textContent = "Points only";
+    html = await picksView();
+    if (token !== renderToken) return;
+  } else if (state.view === "week") {
     $("#viewTitle").textContent = "This Week";
     $("#viewSub").textContent = `${fmtShortDay(today)} – ${fmtShortDay(addDays(today, 6))}`;
     const days = await Promise.all(Array.from({ length: 7 }, (_, i) => fetchDay(addDays(today, i), { fresh: fresh && i < 2 })));
@@ -758,6 +881,7 @@ function setUser(user) {
   if (state.prefs.theme) setTheme(state.prefs.theme);
   updateAuthBtn();
   rerenderAll();
+  loadPicks().then(() => rerenderAll());
 }
 
 function initials(u) {
@@ -910,6 +1034,10 @@ document.addEventListener("click", (e) => {
     return;
   }
 
+  const pk = t.closest("[data-pick]");
+  if (pk) { makePick(pk); return; }
+  if (t.closest("[data-open-auth]")) { openAuth("signup"); return; }
+
   const jump = t.closest("[data-jump]");
   if (jump) { jumpToCard(jump.dataset.jump); return; }
 
@@ -979,6 +1107,7 @@ $("#openOrder").onclick = () => openProfile("#orderList");
   updateAuthBtn();
   $("#pricesChecked").textContent = PRICES_CHECKED;
   rerenderAll();
+  if (state.user) loadPicks().then(() => rerenderAll());
 
   // Arrived from an emailed reset link: take the token, then strip it from the address bar.
   const params = new URLSearchParams(location.search);

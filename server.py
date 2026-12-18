@@ -103,6 +103,41 @@ def merge_guest_prefs(stored, guest):
     return merged
 
 
+# ---------- picks grading ----------
+_grade_lock, _graded_at = threading.Lock(), [0.0]
+
+
+def _ymd(offset_days=0):
+    return time.strftime("%Y%m%d", time.gmtime(time.time() + offset_days * 86400))
+
+
+def grade_picks():
+    """Score finished games that have picks. Runs at most once a minute, on demand."""
+    if not _grade_lock.acquire(blocking=False):
+        return
+    try:
+        if time.time() - _graded_at[0] < 60:
+            return
+        _graded_at[0] = time.time()
+        for row in db.ungraded(_ymd(-14), _ymd(1)):
+            league = espn.LEAGUE_BY_ID.get(row["league"])
+            for ev in espn.league_day(league, row["day"]) if league else []:
+                if ev.get("kind") == "match" and ev.get("completed"):  # postponed games stay ungraded
+                    winner = "home" if ev["home"].get("winner") else "away" if ev["away"].get("winner") else ""
+                    db.grade(row["league"], ev["id"], winner)
+    finally:
+        _grade_lock.release()
+
+
+def leaderboard_name(row):
+    # Accounts made without a name default to the email's first half; never show that publicly.
+    name = (row["name"] or "").strip()
+    if not name or name.lower() == row["email"].split("@")[0].lower():
+        return f"Player {row['id']}"
+    parts = name.split()
+    return parts[0] + (f" {parts[1][0]}." if len(parts) > 1 else "")
+
+
 # ---------- handler ----------
 class Handler(SimpleHTTPRequestHandler):
     server_version = "GameRecon/1.0"
@@ -226,7 +261,40 @@ class Handler(SimpleHTTPRequestHandler):
         league, eid = q.get("league", ""), q.get("id", "")
         if league not in espn.LEAGUE_BY_ID or not eid.isdigit():
             raise ApiError(400, "Bad league or id")
-        self._json(200, {"plays": espn.plays(league, eid)})
+        self._json(200, {"plays": espn.plays(league, eid), **espn.game_extras(league, eid)})
+
+    # --- routes: picks ---
+    def r_picks(self, q):
+        u = self._user()
+        grade_picks()
+        picks, rec = db.user_picks(u["id"], _ymd(-30))
+        self._json(200, {"picks": picks["rows"], "record": rec["rows"][0]})
+
+    def r_set_pick(self, q):
+        u = self._user()
+        b = self._body()
+        league, eid, day, pick = (str(b.get(k, "")) for k in ("league", "id", "day", "pick"))
+        if league not in espn.LEAGUE_BY_ID or not eid.isdigit() or not re.fullmatch(r"\d{8}", day) or pick not in ("home", "away"):
+            raise ApiError(400, "Bad pick")
+        # Find the game (ESPN files games by US Eastern date, the visitor's local date can be a day off).
+        base = time.mktime(time.strptime(day, "%Y%m%d"))
+        found = None
+        for d in (day, time.strftime("%Y%m%d", time.localtime(base - 86400)), time.strftime("%Y%m%d", time.localtime(base + 86400))):
+            ev = next((e for e in espn.league_day(espn.LEAGUE_BY_ID[league], d) if e["id"] == eid), None)
+            if ev:
+                found = (d, ev)
+                break
+        if not found or found[1].get("kind") != "match":
+            raise ApiError(404, "Game not found")
+        if found[1].get("state") != "pre":
+            raise ApiError(409, "Picks lock when the game starts")
+        db.set_pick(u["id"], league, eid, found[0], pick)
+        self._json(200, {"ok": True})
+
+    def r_leaderboard(self, q):
+        grade_picks()
+        rows = db.leaderboard()
+        self._json(200, {"leaders": [{"name": leaderboard_name(r), "correct": r["correct"], "graded": r["graded"]} for r in rows]})
 
     # --- routes: accounts ---
     def r_signup(self, q):
@@ -318,6 +386,9 @@ ROUTES = {
     ("GET", "/api/config"): Handler.r_config,
     ("GET", "/api/day"): Handler.r_day,
     ("GET", "/api/plays"): Handler.r_plays,
+    ("GET", "/api/picks"): Handler.r_picks,
+    ("POST", "/api/picks"): Handler.r_set_pick,
+    ("GET", "/api/leaderboard"): Handler.r_leaderboard,
     ("POST", "/api/auth/signup"): Handler.r_signup,
     ("POST", "/api/auth/login"): Handler.r_login,
     ("POST", "/api/auth/logout"): Handler.r_logout,

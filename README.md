@@ -22,6 +22,10 @@ Then open http://localhost:5173 (`PORT=8080 python server.py` to change port).
 - **My services**: pick the subscriptions you have; games you can watch on them get a ✓
 - **Accounts** (email + password): pinned teams/players, services, sport order, area, and theme sync across devices.
   Guests get the same features saved in the browser; signing in merges them into the account.
+- **Game cards**: team logos face off with a big score, a soft wash of each team's colors, live win probability,
+  a game-flow line and key team stats (from ESPN's game summary); scores pop when a team scores
+- **Picks**: signed-in users pick winners before games start; +1 per correct pick, graded after the final, public
+  leaderboard (shows "First L." or "Player N", never emails). Points only, no money or prizes.
 - **Sport order**: set your own, or by default it's ranked by popularity in your area
   (your state if set, otherwise guessed from your time zone)
 
@@ -39,7 +43,8 @@ Then open http://localhost:5173 (`PORT=8080 python server.py` to change port).
 
 ## API
 
-`GET /api/config`, `GET /api/day?date=YYYYMMDD`, `GET /api/plays?league=mlb&id=…`,
+`GET /api/config`, `GET /api/day?date=YYYYMMDD`, `GET /api/plays?league=mlb&id=…` (plays + winprob + stats),
+`GET|POST /api/picks`, `GET /api/leaderboard`,
 `POST /api/auth/signup|login|logout`, `GET|PUT /api/me`
 
 ## Deploying for free (Render + Turso)

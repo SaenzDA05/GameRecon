@@ -393,6 +393,39 @@ def plays(league_id, event_id):
     return out[::-1][:600]  # newest first
 
 
+# Team stats shown side by side on live/finished cards: (ESPN stat name, short label).
+CARD_STATS = {
+    "basketball": [("fieldGoalPct", "FG%"), ("threePointFieldGoalPct", "3PT%"), ("totalRebounds", "Rebounds"),
+                   ("assists", "Assists"), ("turnovers", "Turnovers")],
+    "football": [("totalYards", "Total yards"), ("netPassingYards", "Passing"), ("rushingYards", "Rushing"),
+                 ("turnovers", "Turnovers"), ("possessionTime", "Possession")],
+    "hockey": [("shotsTotal", "Shots"), ("hits", "Hits"), ("faceoffPercent", "Faceoff %"), ("blockedShots", "Blocks")],
+    "soccer": [("possessionPct", "Possession %"), ("totalShots", "Shots"), ("shotsOnTarget", "On target"),
+               ("wonCorners", "Corners"), ("foulsCommitted", "Fouls")],
+}
+
+
+def game_extras(league_id, event_id):
+    """Win-probability history (home team, 0-1, at most 60 points) and key team stats from ESPN's summary."""
+    league = LEAGUE_BY_ID.get(league_id)
+    if not league or league["sport"] not in PLAYS_SPORTS:
+        return {"winprob": [], "stats": []}
+    d = fetch_json(f"{API}/{league['path']}/summary?event={event_id}", 20)  # same cached call as plays()
+    wp = [w["homeWinPercentage"] for w in d.get("winprobability") or [] if isinstance(w.get("homeWinPercentage"), (int, float))]
+    if len(wp) > 60:
+        step = (len(wp) - 1) / 59
+        wp = [wp[round(i * step)] for i in range(60)]
+    teams = {t.get("homeAway"): {x.get("name"): x.get("displayValue") for x in t.get("statistics") or []}
+             for t in (d.get("boxscore") or {}).get("teams") or []}
+    stats = []
+    if "home" in teams and "away" in teams:
+        for name, label in CARD_STATS.get(league["path"].split("/")[0], []):
+            a, h = teams["away"].get(name), teams["home"].get(name)
+            if a not in (None, "") and h not in (None, ""):
+                stats.append({"label": label, "away": str(a), "home": str(h)})
+    return {"winprob": [round(x, 3) for x in wp], "stats": stats}
+
+
 def config():
     return {
         "sports": [{"id": s, "name": n} for s, n in SPORTS],
