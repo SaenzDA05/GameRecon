@@ -417,7 +417,7 @@ function pickRow(ev) {
       return `<button type="button" class="pick-btn ${mine?.pick === which ? "on" : ""}" data-pick="${which}" data-pick-key="${esc(key)}"
         data-pick-day="${ymd(ev.date)}" aria-pressed="${mine?.pick === which}">${esc(t.short)}</button>`;
     };
-    return `<div class="pickrow"><span class="pick-q">${mine ? "Your pick" : "Who wins?"}</span>${btn("away")}${btn("home")}</div>`;
+    return `<div class="pickrow"><span class="pick-q">${mine ? "Your pick" : "Who wins?"}</span>${btn("away")}${btn("home")}${mine ? `<button type="button" class="link-btn" data-share-picks>Share</button>` : ""}</div>`;
   }
   if (!mine) return "";
   const res = mine.result === 1 ? `<span class="pick-res win">Correct +1</span>` : mine.result === 0 ? `<span class="pick-res lose">Missed</span>` : "";
@@ -439,13 +439,36 @@ async function makePick(btn) {
   }
 }
 
+// "I picked X, Y, Z tonight. Beat me on GameRecon" — via the phone's share sheet, else the clipboard.
+async function sharePicks(btn) {
+  const today = startOfDay(new Date());
+  const days = await Promise.all([0, 1, 2].map((i) => fetchDay(addDays(today, i))));
+  const names = [];
+  for (const ev of days.flat()) {
+    const p = state.picks.get(`${ev.league}:${ev.id}`);
+    if (p && ev.kind === "match" && ev.state !== "post" && !names.includes(ev[p.pick].short)) names.push(ev[p.pick].short);
+  }
+  const url = location.origin + "/";
+  const text = names.length
+    ? `My picks: ${names.slice(0, 6).join(", ")}${names.length > 6 ? ` +${names.length - 6} more` : ""}. Think you can beat me? Make yours on GameRecon`
+    : "Pick tonight's winners with me on GameRecon";
+  try {
+    if (navigator.share) { await navigator.share({ title: "GameRecon picks", text, url }); return; }
+    await navigator.clipboard.writeText(`${text} ${url}`);
+    const old = btn.textContent;
+    btn.textContent = "Copied — paste it in your group chat";
+    setTimeout(() => { btn.textContent = old; }, 2500);
+  } catch { /* share sheet closed */ }
+}
+
 async function picksView() {
   let leaders = [];
   try { leaders = (await api("/api/leaderboard")).leaders; } catch { /* shown as empty */ }
   const rec = state.record;
   const mine = state.user
     ? `<div class="pk-card"><div class="pk-big">${rec ? `${rec.correct}<span>/${rec.graded}</span>` : "0<span>/0</span>"}</div>
-         <div><b>Your correct picks</b><div class="muted small">Pick a winner on any game before it starts. +1 point for each one you get right. Points only — no money, no prizes.</div></div></div>`
+         <div><b>Your correct picks</b><div class="muted small">Pick a winner on any game before it starts. +1 point for each one you get right. Points only — no money, no prizes.</div></div>
+         <button class="btn btn-primary" data-share-picks>Share my picks</button></div>`
     : `<div class="pk-card"><div><b>Pick winners, climb the leaderboard</b><div class="muted small">Tap a team under any upcoming game. +1 point for each correct pick. Points only — no money, no prizes.</div></div>
          <button class="btn btn-primary" data-open-auth>Sign up to play</button></div>`;
   const rows = leaders.length ? leaders.map((l, i) => `
@@ -1038,6 +1061,8 @@ document.addEventListener("click", (e) => {
   const pk = t.closest("[data-pick]");
   if (pk) { makePick(pk); return; }
   if (t.closest("[data-open-auth]")) { openAuth("signup"); return; }
+  const share = t.closest("[data-share-picks]");
+  if (share) { sharePicks(share); return; }
 
   const jump = t.closest("[data-jump]");
   if (jump) { jumpToCard(jump.dataset.jump); return; }
